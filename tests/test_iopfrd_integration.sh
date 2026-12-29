@@ -99,4 +99,67 @@ setfattr -n user.mergerfs.func.create -v iopfrd "${MNT}/.mergerfs"
 test "$(getfattr --only-values -n user.mergerfs.func.create "${MNT}/.mergerfs")" = "iopfrd"
 echo "  PASS: live switching works"
 
-echo "ALL 7 INTEGRATION TESTS PASSED"
+echo "[TEST 8] Mixed readers + writers counted across all 10 branches"
+python3 - <<PY
+import os, glob
+mnt = "${MNT}"
+tmpbase = "${TMPBASE}"
+# Open 10 existing files for reading (one on each branch)
+readers = [open(f"{mnt}/open10/f{i}.bin", "rb") for i in range(10)]
+os.makedirs(f"{mnt}/rwmix", exist_ok=True)
+writers = []
+for i in range(10):
+    f = open(f"{mnt}/rwmix/w{i}.bin", "wb")
+    f.write(b"x")
+    f.flush()
+    writers.append(f)
+
+counts = [len(glob.glob(f"{tmpbase}/b{i}/rwmix/*")) for i in range(10)]
+assert counts == [1]*10, f"expected 1 writer per branch, got {counts}"
+for f in writers + readers:
+    f.close()
+print("  PASS: 10 readers + 10 writers spread 1 writer per branch")
+PY
+
+echo "[TEST 9] Nested directory + close/reopen cycle (no leaked counts)"
+python3 - <<PY
+import os, glob
+mnt = "${MNT}"
+tmpbase = "${TMPBASE}"
+os.makedirs(f"{mnt}/a/b/c", exist_ok=True)
+fds = [open(f"{mnt}/a/b/c/n{i}.bin", "wb") for i in range(10)]
+counts1 = [len(glob.glob(f"{tmpbase}/b{i}/a/b/c/*")) for i in range(10)]
+assert counts1 == [1]*10, f"round 1 expected [1]*10, got {counts1}"
+for f in fds:
+    f.close()
+
+os.makedirs(f"{mnt}/a/b/d", exist_ok=True)
+fds2 = [open(f"{mnt}/a/b/d/m{i}.bin", "wb") for i in range(10)]
+counts2 = [len(glob.glob(f"{tmpbase}/b{i}/a/b/d/*")) for i in range(10)]
+assert counts2 == [1]*10, f"round 2 expected [1]*10, got {counts2}"
+for f in fds2:
+    f.close()
+print("  PASS: nested dirs and close/reopen cycle both balanced 1 per branch")
+PY
+
+echo "[TEST 10] Read-only branch excluded (2 RW + 1 RO -> 3 files on each RW, 0 on RO)"
+ROMNT="${TMPBASE}/romnt"
+mkdir -p "${ROMNT}" "${TMPBASE}/rw0" "${TMPBASE}/rw1" "${TMPBASE}/ro0"
+"${BIN}" -o "allow_other,passthrough.io=rw,category.create=iopfrd,minfreespace=0" \
+  "${TMPBASE}/rw0=RW:${TMPBASE}/rw1=RW:${TMPBASE}/ro0=RO" "${ROMNT}"
+python3 - <<PY
+import os, glob
+romnt = "${ROMNT}"
+tmpbase = "${TMPBASE}"
+fds = [open(f"{romnt}/f{i}.bin", "wb") for i in range(6)]
+c_rw0 = len(glob.glob(f"{tmpbase}/rw0/*.bin"))
+c_rw1 = len(glob.glob(f"{tmpbase}/rw1/*.bin"))
+c_ro0 = len(glob.glob(f"{tmpbase}/ro0/*.bin"))
+for f in fds:
+    f.close()
+assert (c_rw0, c_rw1, c_ro0) == (3, 3, 0), f"got rw0={c_rw0}, rw1={c_rw1}, ro0={c_ro0}"
+print("  PASS: rw0=3, rw1=3, ro0=0")
+PY
+fusermount3 -u "${ROMNT}" 2>/dev/null || umount -l "${ROMNT}"
+
+echo "ALL 10 INTEGRATION TESTS PASSED"

@@ -197,6 +197,169 @@ test_zero_spaceavail_uniform_fallback()
   std::cout << "[PASS] zero_spaceavail_uniform_fallback\n";
 }
 
+static void
+test_extreme_skew_prefers_lower_open_count()
+{
+  std::vector<Candidate> cands = {
+    {"/mnt/d0", 100000000000000000ULL, 1, 0}, // 100 PB, busy
+    {"/mnt/d1", 1ULL,                    0, 1}, // 1 byte, idle
+  };
+  auto rng = make_rng(8);
+  for(int i = 0; i < 1000; ++i)
+    {
+      std::size_t idx = 999;
+      assert(IOPFRDCore::select(cands, rng, &idx));
+      assert(idx == 1);
+    }
+  std::cout << "[PASS] extreme_skew_prefers_lower_open_count\n";
+}
+
+static void
+test_high_open_counts_large_scale()
+{
+  std::vector<Candidate> cands;
+  for(std::size_t i = 0; i < 10; ++i)
+    cands.push_back({"/mnt/d" + std::to_string(i), 100, 500 + i, i});
+
+  auto rng = make_rng(9);
+  std::size_t idx = 999;
+  assert(IOPFRDCore::select(cands, rng, &idx));
+  assert(idx == 0); // only branch at min_count=500
+  std::cout << "[PASS] high_open_counts_large_scale\n";
+}
+
+static void
+test_non_contiguous_candidate_indices()
+{
+  std::vector<Candidate> cands = {
+    {"/mnt/d7",  10, 2, 7},
+    {"/mnt/d42", 50, 1, 42},
+    {"/mnt/d99", 10, 3, 99},
+  };
+  auto rng = make_rng(10);
+  std::size_t idx = 0;
+  assert(IOPFRDCore::select(cands, rng, &idx));
+  assert(idx == 42);
+  std::cout << "[PASS] non_contiguous_candidate_indices\n";
+}
+
+static void
+test_zero_avail_mixed_with_nonzero_at_min_count()
+{
+  std::vector<Candidate> cands = {
+    {"/mnt/d0", 0,   0, 0},
+    {"/mnt/d1", 100, 0, 1},
+    {"/mnt/d2", 0,   0, 2},
+  };
+  auto rng = make_rng(11);
+  for(int i = 0; i < 1000; ++i)
+    {
+      std::size_t idx = 999;
+      assert(IOPFRDCore::select(cands, rng, &idx));
+      assert(idx == 1);
+    }
+  std::cout << "[PASS] zero_avail_mixed_with_nonzero_at_min_count\n";
+}
+
+static void
+test_zero_avail_all_tied_with_nonzero_busy()
+{
+  std::vector<Candidate> cands = {
+    {"/mnt/d0", 1000, 1, 0}, // busy with space
+    {"/mnt/d1", 0,    0, 1}, // idle, 0 avail
+    {"/mnt/d2", 0,    0, 2}, // idle, 0 avail
+  };
+  auto rng = make_rng(12);
+  int h1 = 0, h2 = 0;
+  for(int i = 0; i < 1000; ++i)
+    {
+      std::size_t idx = 999;
+      assert(IOPFRDCore::select(cands, rng, &idx));
+      assert(idx != 0);
+      if(idx == 1) h1++;
+      else if(idx == 2) h2++;
+    }
+  assert(h1 > 400 && h2 > 400);
+  std::cout << "[PASS] zero_avail_all_tied_with_nonzero_busy\n";
+}
+
+static void
+test_many_equal_ties_uniform_distribution()
+{
+  std::vector<Candidate> cands;
+  for(std::size_t i = 0; i < 5; ++i)
+    cands.push_back({"/mnt/d" + std::to_string(i), 500, 3, i});
+
+  auto rng = make_rng(13);
+  std::vector<int> hits(5, 0);
+  const int trials = 10000;
+  for(int i = 0; i < trials; ++i)
+    {
+      std::size_t idx = 999;
+      assert(IOPFRDCore::select(cands, rng, &idx));
+      hits[idx]++;
+    }
+  for(int h : hits)
+    assert(std::fabs(static_cast<double>(h) / trials - 0.20) < 0.02);
+  std::cout << "[PASS] many_equal_ties_uniform_distribution\n";
+}
+
+static void
+test_large_spaceavail_no_overflow()
+{
+  // 10 PB each across 4 branches (40 PB total, fits comfortably in u64)
+  const uint64_t ten_pb = 10000000000000000ULL;
+  std::vector<Candidate> cands = {
+    {"/mnt/d0", ten_pb, 0, 0},
+    {"/mnt/d1", ten_pb, 0, 1},
+    {"/mnt/d2", ten_pb, 0, 2},
+    {"/mnt/d3", ten_pb, 0, 3},
+  };
+  auto rng = make_rng(14);
+  std::set<std::size_t> seen;
+  for(int i = 0; i < 4; ++i)
+    {
+      std::size_t idx = 999;
+      assert(IOPFRDCore::select(cands, rng, &idx));
+      assert(seen.insert(idx).second);
+      cands[idx].open_count++;
+    }
+  std::cout << "[PASS] large_spaceavail_no_overflow\n";
+}
+
+static void
+test_rand_boundaries()
+{
+  std::vector<Candidate> cands = {
+    {"/mnt/d0", 0,  0, 0},
+    {"/mnt/d1", 10, 0, 1},
+    {"/mnt/d2", 20, 0, 2},
+    {"/mnt/d3", 30, 0, 3},
+    {"/mnt/d4", 0,  0, 4},
+  };
+  std::size_t idx = 999;
+
+  // threshold = 0 -> first branch with spaceavail > 0 (d1)
+  assert(IOPFRDCore::select(cands, [](uint64_t) -> uint64_t { return 0; }, &idx));
+  assert(idx == 1);
+
+  // threshold = sum - 1 -> last branch with spaceavail > 0 (d3)
+  assert(IOPFRDCore::select(cands, [](uint64_t n) -> uint64_t { return n - 1; }, &idx));
+  assert(idx == 3);
+
+  std::cout << "[PASS] rand_boundaries\n";
+}
+
+static void
+test_single_branch_zero_avail()
+{
+  std::vector<Candidate> one = {{"/mnt/d0", 0, 0, 0}};
+  std::size_t idx = 999;
+  assert(IOPFRDCore::select(one, [](uint64_t) -> uint64_t { return 0; }, &idx));
+  assert(idx == 0);
+  std::cout << "[PASS] single_branch_zero_avail\n";
+}
+
 int
 main()
 {
@@ -208,6 +371,15 @@ main()
   test_low_space_shrunk_pool();
   test_single_and_empty_eligible();
   test_zero_spaceavail_uniform_fallback();
-  std::cout << "ALL 8 UNIT TESTS PASSED\n";
+  test_extreme_skew_prefers_lower_open_count();
+  test_high_open_counts_large_scale();
+  test_non_contiguous_candidate_indices();
+  test_zero_avail_mixed_with_nonzero_at_min_count();
+  test_zero_avail_all_tied_with_nonzero_busy();
+  test_many_equal_ties_uniform_distribution();
+  test_large_spaceavail_no_overflow();
+  test_rand_boundaries();
+  test_single_branch_zero_avail();
+  std::cout << "ALL 17 UNIT TESTS PASSED\n";
   return 0;
 }
