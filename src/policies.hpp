@@ -28,6 +28,7 @@
 #include "policy_eprand.hpp"
 #include "policy_erofs.hpp"
 #include "policy_ff.hpp"
+#include "policy_iopfrd.hpp"
 #include "policy_lfs.hpp"
 #include "policy_lus.hpp"
 #include "policy_lup.hpp"
@@ -56,6 +57,7 @@ struct Policies
     static Policy::EPRand::Action  eprand;
     static Policy::ERoFS::Action   erofs;
     static Policy::FF::Action      ff;
+    static Policy::IOPFRD::Action  iopfrd;
     static Policy::LFS::Action     lfs;
     static Policy::LUP::Action     lup;
     static Policy::LUS::Action     lus;
@@ -83,6 +85,7 @@ struct Policies
     static Policy::EPRand::Create  eprand;
     static Policy::ERoFS::Create   erofs;
     static Policy::FF::Create      ff;
+    static Policy::IOPFRD::Create  iopfrd;
     static Policy::LFS::Create     lfs;
     static Policy::LUP::Create     lup;
     static Policy::LUS::Create     lus;
@@ -110,6 +113,7 @@ struct Policies
     static Policy::EPRand::Search  eprand;
     static Policy::ERoFS::Search   erofs;
     static Policy::FF::Search      ff;
+    static Policy::IOPFRD::Search  iopfrd;
     static Policy::LFS::Search     lfs;
     static Policy::LUP::Search     lup;
     static Policy::LUS::Search     lus;

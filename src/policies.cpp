@@ -33,6 +33,7 @@
   FUNC(eprand)                                  \
   FUNC(erofs)                                   \
   FUNC(ff)                                      \
+  FUNC(iopfrd)                                  \
   FUNC(lfs)                                     \
   FUNC(lus)                                     \
   FUNC(lup)                                     \
@@ -79,6 +80,7 @@ Policy::EPPFRD::Action  Policies::Action::eppfrd;
 Policy::EPRand::Action  Policies::Action::eprand;
 Policy::ERoFS::Action   Policies::Action::erofs;
 Policy::FF::Action      Policies::Action::ff;
+Policy::IOPFRD::Action  Policies::Action::iopfrd;
 Policy::LFS::Action     Policies::Action::lfs;
 Policy::LUS::Action     Policies::Action::lus;
 Policy::LUP::Action     Policies::Action::lup;
@@ -101,6 +103,7 @@ Policy::EPPFRD::Create  Policies::Create::eppfrd;
 Policy::EPRand::Create  Policies::Create::eprand;
 Policy::ERoFS::Create   Policies::Create::erofs;
 Policy::FF::Create      Policies::Create::ff;
+Policy::IOPFRD::Create  Policies::Create::iopfrd;
 Policy::LFS::Create     Policies::Create::lfs;
 Policy::LUS::Create     Policies::Create::lus;
 Policy::LUP::Create     Policies::Create::lup;
@@ -123,6 +126,7 @@ Policy::EPPFRD::Search  Policies::Search::eppfrd;
 Policy::EPRand::Search  Policies::Search::eprand;
 Policy::ERoFS::Search   Policies::Search::erofs;
 Policy::FF::Search      Policies::Search::ff;
+Policy::IOPFRD::Search  Policies::Search::iopfrd;
 Policy::LFS::Search     Policies::Search::lfs;
 Policy::LUS::Search     Policies::Search::lus;
 Policy::LUP::Search     Policies::Search::lup;
